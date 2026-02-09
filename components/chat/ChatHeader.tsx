@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { useRouter } from 'expo-router';
 import { colors } from '../../../theme/colors';
 import { typography } from '../../../theme/typography';
 
@@ -8,27 +9,43 @@ interface ChatHeaderProps {
 }
 
 export default function ChatHeader({ modelName }: ChatHeaderProps) {
+  const router = useRouter();
+
+  const handleNewChat = () => {
+    router.push('/screens/chat');
+  };
+
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>AI Chat</Text>
-      <Text style={styles.modelName}>{`Model: ${modelName}`}</Text>
+      <Text style={styles.title}>{modelName}</Text>
+      <TouchableOpacity onPress={handleNewChat} style={styles.newChatButton}>
+        <Text style={styles.newChatButtonText}>New Chat</Text>
+      </TouchableOpacity>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     padding: 15,
     backgroundColor: colors.white,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    alignItems: 'center',
   },
   title: {
     ...typography.subtitle,
   },
-  modelName: {
-    ...typography.caption,
-    marginTop: 5,
+  newChatButton: {
+    backgroundColor: colors.primary,
+    paddingVertical: 8,
+    paddingHorizontal: 15,
+    borderRadius: 20,
+  },
+  newChatButtonText: {
+    color: colors.white,
+    ...typography.body,
   },
 });
