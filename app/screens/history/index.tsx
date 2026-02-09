@@ -1,38 +1,32 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
+import { ConversationService, Conversation } from '../../../services/chat/ConversationService';
 import { colors } from '../../../theme/colors';
 import { typography } from '../../../theme/typography';
 
-// Placeholder data for conversation history
-const historyData = [
-  {
-    id: '1',
-    title: 'Conversation with Llama 3',
-    lastMessage: 'That sounds interesting!',
-    timestamp: '10:30 AM',
-  },
-  {
-    id: '2',
-    title: 'Technical Q&A',
-    lastMessage: 'Can you explain how transformers work?',
-    timestamp: 'Yesterday',
-  },
-  // Add more conversation history items here
-];
-
 export default function HistoryScreen() {
+  const [history, setHistory] = useState<Conversation[]>([]);
   const router = useRouter();
 
-  const renderItem = ({ item }: { item: typeof historyData[0] }) => (
+  useEffect(() => {
+    const loadHistory = async () => {
+      const conversationHistory = await ConversationService.getConversationHistory();
+      setHistory(conversationHistory.sort((a, b) => b.timestamp - a.timestamp));
+    };
+
+    loadHistory();
+  }, []);
+
+  const renderItem = ({ item }: { item: Conversation }) => (
     <TouchableOpacity
       style={styles.itemContainer}
-      onPress={() => router.push(`/screens/chat/${item.id}`)} // Navigate to the specific chat
+      onPress={() => router.push(`/screens/chat?conversationId=${item.id}`)}
     >
       <View>
         <Text style={styles.itemTitle}>{item.title}</Text>
-        <Text style={styles.itemText}>{item.lastMessage}</Text>
-        <Text style={styles.itemTimestamp}>{item.timestamp}</Text>
+        <Text style={styles.itemText} numberOfLines={1}>{item.messages[item.messages.length - 1]?.content}</Text>
+        <Text style={styles.itemTimestamp}>{new Date(item.timestamp).toLocaleTimeString()}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -41,7 +35,7 @@ export default function HistoryScreen() {
     <View style={styles.container}>
       <Text style={styles.title}>Chat History</Text>
       <FlatList
-        data={historyData}
+        data={history}
         renderItem={renderItem}
         keyExtractor={(item) => item.id}
       />
