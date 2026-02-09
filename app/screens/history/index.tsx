@@ -1,44 +1,73 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
-import { useRouter } from 'expo-router';
-import { ConversationService, Conversation } from '../../../services/chat/ConversationService';
+import React, { useState, useCallback } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { Conversation, ConversationService } from '../../../services/chat/ConversationService';
 import { colors } from '../../../theme/colors';
 import { typography } from '../../../theme/typography';
 
-export default function HistoryScreen() {
-  const [history, setHistory] = useState<Conversation[]>([]);
+export default function ConversationHistoryScreen() {
+  const [conversations, setConversations] = useState<Conversation[]>([]);
   const router = useRouter();
 
-  useEffect(() => {
-    const loadHistory = async () => {
-      const conversationHistory = await ConversationService.getConversationHistory();
-      setHistory(conversationHistory.sort((a, b) => b.timestamp - a.timestamp));
-    };
-
-    loadHistory();
+  const loadConversations = useCallback(async () => {
+    const history = await ConversationService.getConversationHistory();
+    // Sort conversations by timestamp in descending order (most recent first)
+    history.sort((a, b) => b.timestamp - a.timestamp);
+    setConversations(history);
   }, []);
 
-  const renderItem = ({ item }: { item: Conversation }) => (
-    <TouchableOpacity
-      style={styles.itemContainer}
-      onPress={() => router.push(`/screens/chat?conversationId=${item.id}`)}
-    >
-      <View>
-        <Text style={styles.itemTitle}>{item.title}</Text>
-        <Text style={styles.itemText} numberOfLines={1}>{item.messages[item.messages.length - 1]?.content}</Text>
-        <Text style={styles.itemTimestamp}>{new Date(item.timestamp).toLocaleTimeString()}</Text>
+  useFocusEffect(
+    useCallback(() => {
+      loadConversations();
+    }, [loadConversations])
+  );
+
+  const handleSelectConversation = (conversationId: string) => {
+    router.push(`/screens/chat?conversationId=${conversationId}`);
+  };
+
+  const handleDeleteConversation = (conversationId: string) => {
+    Alert.alert(
+      'Delete Conversation',
+      'Are you sure you want to delete this conversation?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { 
+          text: 'Delete', 
+          onPress: async () => {
+            await ConversationService.deleteConversation(conversationId);
+            loadConversations(); // Refresh the list
+          },
+          style: 'destructive' 
+        },
+      ]
+    );
+  };
+
+  const renderConversationItem = ({ item }: { item: Conversation }) => (
+    <TouchableOpacity onPress={() => handleSelectConversation(item.id)} style={styles.itemContainer}>
+      <View style={styles.itemTextContainer}>
+        <Text style={styles.itemTitle}>{item.title || 'New Chat'}</Text>
+        <Text style={styles.itemTimestamp}>{new Date(item.timestamp).toLocaleString()}</Text>
       </View>
+      <TouchableOpacity onPress={() => handleDeleteConversation(item.id)} style={styles.deleteButton}>
+        <Text style={styles.deleteButtonText}>Delete</Text>
+      </TouchableOpacity>
     </TouchableOpacity>
   );
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Chat History</Text>
-      <FlatList
-        data={history}
-        renderItem={renderItem}
-        keyExtractor={(item) => item.id}
-      />
+      <Text style={styles.title}>Conversation History</Text>
+      {conversations.length > 0 ? (
+        <FlatList
+          data={conversations}
+          renderItem={renderConversationItem}
+          keyExtractor={(item) => item.id}
+        />
+      ) : (
+        <Text style={styles.emptyMessage}>No conversation history yet.</Text>
+      )}
     </View>
   );
 }
@@ -47,30 +76,51 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    padding: 10,
   },
   title: {
-    ...typography.title,
-    padding: 10,
+    ...typography.h1,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 8,
   },
   itemContainer: {
-    padding: 15,
-    borderRadius: 10,
     backgroundColor: colors.white,
-    marginBottom: 10,
+    borderRadius: 8,
+    padding: 16,
+    marginVertical: 4,
+    marginHorizontal: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     borderWidth: 1,
     borderColor: colors.border,
   },
+  itemTextContainer: {
+    flex: 1,
+  },
   itemTitle: {
     ...typography.subtitle,
-  },
-  itemText: {
-    ...typography.body,
-    marginTop: 5,
+    color: colors.textPrimary,
   },
   itemTimestamp: {
     ...typography.caption,
-    marginTop: 10,
-    textAlign: 'right',
+    color: colors.textSecondary,
+    marginTop: 4,
+  },
+  deleteButton: {
+    backgroundColor: colors.accent,
+    paddingVertical: 8,
+    paddingHorizontal: 15,
+    borderRadius: 20,
+  },
+  deleteButtonText: {
+    color: colors.white,
+    ...typography.button,
+  },
+  emptyMessage: {
+    ...typography.body,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 50,
   },
 });

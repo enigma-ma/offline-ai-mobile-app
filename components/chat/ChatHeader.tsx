@@ -19,10 +19,17 @@ export default function ChatHeader({ modelName }: ChatHeaderProps) {
     router.push('/management');
   };
 
+  const handleGoToHistory = () => {
+    router.push('/history');
+  };
+
   return (
     <View style={styles.container}>
       <Text style={styles.title}>{modelName}</Text>
       <View style={styles.actions}>
+        <TouchableOpacity onPress={handleGoToHistory} style={styles.historyButton}>
+            <Text style={styles.buttonText}>History</Text>
+        </TouchableOpacity>
         <TouchableOpacity onPress={handleGoToManagement} style={styles.managementButton}>
           <Text style={styles.buttonText}>Manage</Text>
         </TouchableOpacity>
@@ -46,7 +53,7 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.subtitle,
-    flexShrink: 1, // Prevent title from pushing buttons off-screen
+    flexShrink: 1,
   },
   actions: {
     flexDirection: 'row',
@@ -60,7 +67,14 @@ const styles = StyleSheet.create({
     marginLeft: 10,
   },
   managementButton: {
-    backgroundColor: colors.secondary, // Assuming you have a secondary color
+    backgroundColor: colors.secondary,
+    paddingVertical: 8,
+    paddingHorizontal: 15,
+    borderRadius: 20,
+    marginLeft: 10,
+  },
+   historyButton: {
+    backgroundColor: colors.accent, // A new color for history
     paddingVertical: 8,
     paddingHorizontal: 15,
     borderRadius: 20,
