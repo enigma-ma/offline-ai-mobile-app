@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, StyleSheet, AppState } from 'react-native';
 import ChatHeader from '../../../components/chat/ChatHeader';
 import MessageList from '../../../components/chat/MessageList';
 import MessageInput from '../../../components/chat/MessageInput';
@@ -11,8 +11,12 @@ import { colors } from '../../../theme/colors';
 
 export default function ChatScreen() {
   const [conversation, setConversation] = useState<Conversation | null>(null);
-  const [model, setModel] = useState('Llama-3-8B-Instruct-q4f32'); // Default model
+  const [model, setModel] = useState('Llama-3-8B-Instruct-q4f32');
   const { conversationId, model: modelParam } = useLocalSearchParams();
+
+  // Using a ref to ensure the latest conversation state is available in callbacks
+  const conversationRef = useRef<Conversation | null>(null);
+  conversationRef.current = conversation;
 
   useEffect(() => {
     if (modelParam && typeof modelParam === 'string') {
@@ -22,15 +26,14 @@ export default function ChatScreen() {
 
   useEffect(() => {
     const loadConversation = async () => {
-      if (conversationId && typeof conversationId === 'string') {
-        const loadedConversation = await ConversationService.getConversation(conversationId);
-        if (loadedConversation) {
-          setConversation(loadedConversation);
-        }
+      const id = conversationId as string;
+      let loadedConversation = id ? await ConversationService.getConversation(id) : null;
+
+      if (loadedConversation) {
+        setConversation(loadedConversation);
       } else {
-        // Start a new conversation if no ID is provided
         setConversation({
-          id: uuidv4(),
+          id: id || uuidv4(),
           title: 'New Chat',
           messages: [],
           timestamp: Date.now(),
@@ -41,30 +44,67 @@ export default function ChatScreen() {
     loadConversation();
   }, [conversationId]);
 
+  // Persist conversation when the app goes to the background
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', nextAppState => {
+      if (nextAppState.match(/inactive|background/) && conversationRef.current) {
+        ConversationService.saveConversation(conversationRef.current);
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, []);
+
+
   const handleSendMessage = async (text: string) => {
     if (!conversation) return;
 
     const userMessage: Message = { role: 'user', content: text };
-    const updatedMessages = [...conversation.messages, userMessage];
+    const assistantMessage: Message = { role: 'assistant', content: '' }; // Start with an empty message
+
+    const updatedMessages = [...conversation.messages, userMessage, assistantMessage];
     const updatedConversation: Conversation = { ...conversation, messages: updatedMessages, timestamp: Date.now() };
     setConversation(updatedConversation);
-    await ConversationService.saveConversation(updatedConversation);
 
     try {
-      const aiResponse = await InferenceService.runInference(model, updatedMessages);
-      const finalConversation: Conversation = { ...updatedConversation, messages: [...updatedMessages, aiResponse] };
-      setConversation(finalConversation);
-      await ConversationService.saveConversation(finalConversation);
+      await InferenceService.runInference(model, [userMessage], (token) => {
+        setConversation(currentConversation => {
+          if (!currentConversation) return null;
+
+          const lastMessage = currentConversation.messages[currentConversation.messages.length - 1];
+          if (lastMessage && lastMessage.role === 'assistant') {
+            const updatedMessages = [...currentConversation.messages];
+            updatedMessages[currentConversation.messages.length - 1] = {
+              ...lastMessage,
+              content: lastMessage.content + token,
+            };
+            return { ...currentConversation, messages: updatedMessages };
+          }
+          return currentConversation;
+        });
+      });
+
+      // Final save after the stream is complete
+      if (conversationRef.current) {
+        await ConversationService.saveConversation(conversationRef.current);
+      }
+
     } catch (error) {
-      console.error("Error during inference:", error);
-      // Optionally handle inference errors in the UI
-      const errorMessage: Message = {
-        role: 'assistant',
-        content: 'Sorry, an error occurred while processing your message.',
-      };
-      const finalConversation = { ...updatedConversation, messages: [...updatedMessages, errorMessage] };
-      setConversation(finalConversation);
-      await ConversationService.saveConversation(finalConversation);
+      console.error("Error during streaming inference:", error);
+      // Handle inference errors
+      setConversation(currentConversation => {
+        if (!currentConversation) return null;
+        const updatedMessages = [...currentConversation.messages];
+        const lastMessage = updatedMessages[updatedMessages.length - 1];
+        if (lastMessage.role === 'assistant') {
+            updatedMessages[updatedMessages.length - 1].content = 'Sorry, an error occurred.';
+        }
+        const finalConversation = { ...currentConversation, messages: updatedMessages };
+        ConversationService.saveConversation(finalConversation);
+        return finalConversation;
+      });
     }
   };
 

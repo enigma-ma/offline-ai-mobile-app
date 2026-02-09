@@ -32,27 +32,24 @@ function getMockResponse(message: string): string {
 
 export class InferenceService {
   /**
-   * Mocks running inference on the device.
-   * This simulates a real local inference engine by providing varied, context-aware responses.
+   * Mocks running inference on the device with streaming.
+   * This simulates a real local inference engine by streaming back a response word by word.
    * @param model The model to use (e.g., 'Llama-3-8B-Instruct-q4f32').
    * @param messages The message history.
-   * @returns A promise that resolves to the AI's response message.
+   * @param onToken A callback function that receives each token (word) of the response.
+   * @returns A promise that resolves when the entire response has been streamed.
    */
-  static async runInference(model: string, messages: Message[]): Promise<Message> {
-    console.log(`Running mock inference with model: ${model}`);
-
-    // Simulate the processing time of a local model.
-    await new Promise(resolve => setTimeout(resolve, 800 + Math.random() * 1000));
+  static async runInference(model: string, messages: Message[], onToken: (token: string) => void): Promise<void> {
+    console.log(`Running mock streaming inference with model: ${model}`);
 
     const lastUserMessage = messages[messages.length - 1]?.content || "";
-
     const responseContent = getMockResponse(lastUserMessage);
+    const tokens = responseContent.split(' ');
 
-    const aiResponse: Message = {
-      role: 'assistant',
-      content: responseContent,
-    };
-
-    return aiResponse;
+    for (const token of tokens) {
+      // Simulate the variable time it takes to generate a token.
+      await new Promise(resolve => setTimeout(resolve, 50 + Math.random() * 100));
+      onToken(token + ' ');
+    }
   }
 }
