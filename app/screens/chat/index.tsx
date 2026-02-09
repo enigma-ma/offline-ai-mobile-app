@@ -12,8 +12,14 @@ import { colors } from '../../../theme/colors';
 export default function ChatScreen() {
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [model, setModel] = useState('Llama-3-8B-Instruct-q4f32'); // Default model
-  const { conversationId } = useLocalSearchParams();
+  const { conversationId, model: modelParam } = useLocalSearchParams();
   const router = useRouter();
+
+  useEffect(() => {
+    if (modelParam && typeof modelParam === 'string') {
+      setModel(modelParam);
+    }
+  }, [modelParam]);
 
   useEffect(() => {
     const loadConversation = async () => {
