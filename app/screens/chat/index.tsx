@@ -1,28 +1,39 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, StyleSheet, AppState } from 'react-native';
 import ChatHeader from '../../../components/chat/ChatHeader';
 import MessageList from '../../../components/chat/MessageList';
 import MessageInput from '../../../components/chat/MessageInput';
 import { InferenceService, Message } from '../../../services/InferenceService';
 import { ConversationService, Conversation } from '../../../services/chat/ConversationService';
-import { useLocalSearchParams } from 'expo-router';
+import { ModelService } from '../../../services/management/ModelService';
+import { useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { v4 as uuidv4 } from 'uuid';
 import { colors } from '../../../theme/colors';
 
 export default function ChatScreen() {
   const [conversation, setConversation] = useState<Conversation | null>(null);
-  const [model, setModel] = useState('Llama-3-8B-Instruct-q4f32');
-  const { conversationId, model: modelParam } = useLocalSearchParams();
+  const [modelName, setModelName] = useState('Llama-3-8B-Instruct-q4f32');
+  const { conversationId } = useLocalSearchParams();
 
-  // Using a ref to ensure the latest conversation state is available in callbacks
   const conversationRef = useRef<Conversation | null>(null);
   conversationRef.current = conversation;
 
-  useEffect(() => {
-    if (modelParam && typeof modelParam === 'string') {
-      setModel(modelParam);
-    }
-  }, [modelParam]);
+  useFocusEffect(
+    useCallback(() => {
+      const loadModel = async () => {
+        const selectedModelId = await ModelService.getSelectedModel();
+        if (selectedModelId) {
+          const availableModels = await ModelService.getAvailableModels();
+          const modelDetails = availableModels.find(m => m.id === selectedModelId);
+          setModelName(modelDetails?.name || 'Llama-3-8B-Instruct-q4f32');
+        } else {
+          setModelName('Llama-3-8B-Instruct-q4f32'); // Default model
+        }
+      };
+
+      loadModel();
+    }, [])
+  );
 
   useEffect(() => {
     const loadConversation = async () => {
@@ -44,7 +55,6 @@ export default function ChatScreen() {
     loadConversation();
   }, [conversationId]);
 
-  // Persist conversation when the app goes to the background
   useEffect(() => {
     const subscription = AppState.addEventListener('change', nextAppState => {
       if (nextAppState.match(/inactive|background/) && conversationRef.current) {
@@ -62,14 +72,15 @@ export default function ChatScreen() {
     if (!conversation) return;
 
     const userMessage: Message = { role: 'user', content: text };
-    const assistantMessage: Message = { role: 'assistant', content: '' }; // Start with an empty message
+    const assistantMessage: Message = { role: 'assistant', content: '' };
 
     const updatedMessages = [...conversation.messages, userMessage, assistantMessage];
     const updatedConversation: Conversation = { ...conversation, messages: updatedMessages, timestamp: Date.now() };
     setConversation(updatedConversation);
 
     try {
-      await InferenceService.runInference(model, [userMessage], (token) => {
+      const modelId = await ModelService.getSelectedModel() || 'Llama-3-8B-Instruct-q4f32';
+      await InferenceService.runInference(modelId, [userMessage], (token) => {
         setConversation(currentConversation => {
           if (!currentConversation) return null;
 
@@ -86,14 +97,12 @@ export default function ChatScreen() {
         });
       });
 
-      // Final save after the stream is complete
       if (conversationRef.current) {
         await ConversationService.saveConversation(conversationRef.current);
       }
 
     } catch (error) {
       console.error("Error during streaming inference:", error);
-      // Handle inference errors
       setConversation(currentConversation => {
         if (!currentConversation) return null;
         const updatedMessages = [...currentConversation.messages];
@@ -109,12 +118,12 @@ export default function ChatScreen() {
   };
 
   if (!conversation) {
-    return null; // Or a loading indicator
+    return null;
   }
 
   return (
     <View style={styles.container}>
-      <ChatHeader modelName={model} />
+      <ChatHeader modelName={modelName} />
       <MessageList messages={conversation.messages} />
       <MessageInput onSendMessage={handleSendMessage} />
     </View>
