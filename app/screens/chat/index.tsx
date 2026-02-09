@@ -5,7 +5,7 @@ import MessageList from '../../../components/chat/MessageList';
 import MessageInput from '../../../components/chat/MessageInput';
 import { InferenceService, Message } from '../../../services/InferenceService';
 import { ConversationService, Conversation } from '../../../services/chat/ConversationService';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { v4 as uuidv4 } from 'uuid';
 import { colors } from '../../../theme/colors';
 
@@ -13,7 +13,6 @@ export default function ChatScreen() {
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [model, setModel] = useState('Llama-3-8B-Instruct-q4f32'); // Default model
   const { conversationId, model: modelParam } = useLocalSearchParams();
-  const router = useRouter();
 
   useEffect(() => {
     if (modelParam && typeof modelParam === 'string') {
@@ -29,6 +28,7 @@ export default function ChatScreen() {
           setConversation(loadedConversation);
         }
       } else {
+        // Start a new conversation if no ID is provided
         setConversation({
           id: uuidv4(),
           title: 'New Chat',
@@ -56,12 +56,13 @@ export default function ChatScreen() {
       setConversation(finalConversation);
       await ConversationService.saveConversation(finalConversation);
     } catch (error) {
-      console.error(error);
+      console.error("Error during inference:", error);
+      // Optionally handle inference errors in the UI
       const errorMessage: Message = {
         role: 'assistant',
-        content: 'Sorry, I encountered an error. Please try again.',
+        content: 'Sorry, an error occurred while processing your message.',
       };
-      const finalConversation: Conversation = { ...updatedConversation, messages: [...updatedMessages, errorMessage] };
+      const finalConversation = { ...updatedConversation, messages: [...updatedMessages, errorMessage] };
       setConversation(finalConversation);
       await ConversationService.saveConversation(finalConversation);
     }
